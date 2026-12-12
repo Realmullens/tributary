@@ -50,6 +50,27 @@ export type Session = {
   ended_at: number | null;
   auto_record?: number;
   waiting_room?: number;
+  channel_id?: string | null;
+};
+export type Channel = {
+  id: string;
+  studio_id: string;
+  name: string;
+  topic: string;
+  created_by: string | null;
+  created_at: number;
+  message_count?: number;
+  last_message?: string | null;
+  last_message_at?: number | null;
+};
+export type ChannelMessage = {
+  id: string;
+  channel_id: string;
+  author_id: string | null;
+  author_name: string;
+  body: string;
+  session_id: string | null;
+  created_at: number;
 };
 export type Recording = {
   id: string;

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, type Session, type Studio, type StudioMember } from "../lib/api";
+import { api, type Channel, type Session, type Studio, type StudioMember } from "../lib/api";
 import { Badge, Button, Card, Input, Select, statusTone } from "../components/ui";
 
 export function StudioPage() {
@@ -14,6 +14,9 @@ export function StudioPage() {
   const [memberError, setMemberError] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
+  const [channels, setChannels] = useState<Channel[]>([]);
+  const [channelName, setChannelName] = useState("");
+  const [channelTopic, setChannelTopic] = useState("");
 
   const load = async () => {
     const res = await api<{ studio: Studio; sessions: Session[]; role: string }>(
@@ -24,6 +27,8 @@ export function StudioPage() {
     setMyRole(res.role);
     const m = await api<{ members: StudioMember[] }>(`/api/studios/${studioId}/members`);
     setMembers(m.members);
+    const c = await api<{ channels: Channel[] }>(`/api/studios/${studioId}/channels`);
+    setChannels(c.channels);
   };
 
   const addMember = async () => {
@@ -50,6 +55,21 @@ export function StudioPage() {
     try {
       await api(`/api/studios/${studioId}/sessions`, { body: { title: title.trim() } });
       setTitle("");
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const createChannel = async () => {
+    if (!channelName.trim()) return;
+    setBusy(true);
+    try {
+      await api(`/api/studios/${studioId}/channels`, {
+        body: { name: channelName.trim(), topic: channelTopic.trim() },
+      });
+      setChannelName("");
+      setChannelTopic("");
       await load();
     } finally {
       setBusy(false);
@@ -91,6 +111,56 @@ export function StudioPage() {
           </div>
         </Card>
 
+        {/* Channels (Discord-style persistent chat) */}
+        <Card className="mt-6 !rounded-2xl !border-0 !bg-panel ring-1 ring-edge">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+            Channels
+          </h3>
+          <div className="mt-3 flex flex-col gap-2">
+            {channels.map((c) => (
+              <Link
+                key={c.id}
+                to={`/studios/${studioId}/channels/${c.id}`}
+                className="flex items-center justify-between gap-3 rounded-2xl bg-panel-2 px-3 py-2 text-sm transition-colors hover:ring-1 hover:ring-accent/50"
+              >
+                <span className="flex items-center gap-2">
+                  <span className="text-gray-500">#</span>
+                  <span className="font-medium">{c.name}</span>
+                  {c.topic && <span className="hidden text-gray-500 sm:inline">· {c.topic}</span>}
+                </span>
+                <span className="shrink-0 text-xs text-gray-500">
+                  {c.message_count ?? 0} message{(c.message_count ?? 0) === 1 ? "" : "s"}
+                  {c.last_message_at
+                    ? ` · ${new Date(c.last_message_at).toLocaleDateString()}`
+                    : ""}
+                </span>
+              </Link>
+            ))}
+            {channels.length === 0 && (
+              <p className="text-sm text-gray-500">
+                No channels yet — create one below. Channels keep chat history forever, even
+                after voice rooms end.
+              </p>
+            )}
+          </div>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            <Input
+              placeholder="New channel name (e.g. general)"
+              value={channelName}
+              onChange={(e) => setChannelName(e.target.value)}
+            />
+            <Input
+              placeholder="Topic (optional)"
+              value={channelTopic}
+              onChange={(e) => setChannelTopic(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && void createChannel()}
+            />
+            <Button onClick={() => void createChannel()} disabled={busy || !channelName.trim()}>
+              Create
+            </Button>
+          </div>
+        </Card>
+
         <div className="mt-6 flex flex-col gap-3">
           {sessions.map((session) => (
             <Card
@@ -103,6 +173,14 @@ export function StudioPage() {
                 </Link>
                 <div className="mt-1 flex items-center gap-2 text-sm text-gray-400">
                   <Badge tone={statusTone(session.status)}>{session.status}</Badge>
+                  {session.channel_id && (
+                    <Link
+                      to={`/studios/${studioId}/channels/${session.channel_id}`}
+                      className="text-accent-2 hover:underline"
+                    >
+                      #{channels.find((c) => c.id === session.channel_id)?.name ?? "channel"}
+                    </Link>
+                  )}
                   <span>{new Date(session.created_at).toLocaleString()}</span>
                 </div>
               </div>

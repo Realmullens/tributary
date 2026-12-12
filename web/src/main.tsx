@@ -5,6 +5,7 @@ import { api, type User } from "./lib/api";
 import { AuthPage } from "./pages/AuthPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { StudioPage } from "./pages/StudioPage";
+import { ChannelPage } from "./pages/ChannelPage";
 import { SessionDetailPage } from "./pages/SessionDetailPage";
 import { EditorPage } from "./pages/EditorPage";
 import { HostRoomPage } from "./pages/HostRoomPage";
@@ -46,6 +47,7 @@ function App() {
           <>
             <Route path="/" element={<DashboardPage user={user} onLogout={() => void logout()} />} />
             <Route path="/studios/:studioId" element={<StudioPage />} />
+            <Route path="/studios/:studioId/channels/:channelId" element={<ChannelPage />} />
             <Route path="/sessions/:sessionId" element={<SessionDetailPage />} />
             <Route path="/sessions/:sessionId/room" element={<HostRoomPage />} />
             <Route path="/recordings/:recordingId/edit" element={<EditorPage />} />
