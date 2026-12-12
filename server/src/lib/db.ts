@@ -104,6 +104,31 @@ CREATE TABLE IF NOT EXISTS exports (
 CREATE INDEX IF NOT EXISTS idx_sessions_studio ON sessions(studio_id);
 `);
 
+// Phase 1 (Discord-style expansion): persistent channels + persisted chat.
+db.exec(`
+CREATE TABLE IF NOT EXISTS channels (
+  id TEXT PRIMARY KEY,
+  studio_id TEXT NOT NULL REFERENCES studios(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  topic TEXT NOT NULL DEFAULT '',
+  created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id TEXT PRIMARY KEY,
+  channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+  author_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  author_name TEXT NOT NULL,
+  body TEXT NOT NULL,
+  session_id TEXT REFERENCES sessions(id) ON DELETE SET NULL, -- set when sent from a live room
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_channels_studio ON channels(studio_id);
+CREATE INDEX IF NOT EXISTS idx_messages_channel ON messages(channel_id, created_at);
+`);
+
 // Additive migrations for databases created before these columns existed.
 for (const migration of [
   "ALTER TABLE sessions ADD COLUMN auto_record INTEGER NOT NULL DEFAULT 0",
@@ -114,6 +139,7 @@ for (const migration of [
   "ALTER TABLE transcripts ADD COLUMN words_json TEXT",
   "ALTER TABLE sessions ADD COLUMN watch_token TEXT",
   "ALTER TABLE tracks ADD COLUMN enhanced INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE sessions ADD COLUMN channel_id TEXT REFERENCES channels(id) ON DELETE SET NULL",
 ]) {
   try {
     db.exec(migration);
@@ -181,6 +207,26 @@ export type SessionRow = {
   auto_record?: number;
   waiting_room?: number;
   teleprompter_script?: string | null;
+  channel_id?: string | null;
+};
+
+export type ChannelRow = {
+  id: string;
+  studio_id: string;
+  name: string;
+  topic: string;
+  created_by: string | null;
+  created_at: number;
+};
+
+export type MessageRow = {
+  id: string;
+  channel_id: string;
+  author_id: string | null;
+  author_name: string;
+  body: string;
+  session_id: string | null;
+  created_at: number;
 };
 
 export type ParticipantRow = {

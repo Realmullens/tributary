@@ -1,5 +1,6 @@
 import type { WebSocket } from "ws";
 import { db, type ParticipantRow, type RecordingRow, type SessionRow } from "./db.js";
+import { newId } from "./ids.js";
 import { maybeAutoRecord, stopRecording } from "./recording.js";
 
 /** How many participants can be in the live room at once (Riverside parity). */
@@ -253,13 +254,28 @@ export function handleClientMessage(client: Client, raw: string): void {
     case "chat": {
       const text = String(msg.text ?? "").slice(0, 2000).trim();
       if (!text) return;
+      const at = Date.now();
       broadcast(client.sessionId, {
         t: "chat",
         from: client.participantId,
         name: client.name,
         text,
-        at: Date.now(),
+        at,
       });
+      // Persist to the studio channel this session belongs to, if any, so
+      // in-call chat survives the session and shows up in channel history.
+      const sess = db
+        .prepare("SELECT channel_id FROM sessions WHERE id = ?")
+        .get(client.sessionId) as { channel_id: string | null } | undefined;
+      if (sess?.channel_id) {
+        const part = db
+          .prepare("SELECT user_id FROM participants WHERE id = ?")
+          .get(client.participantId) as { user_id: string | null } | undefined;
+        db.prepare(
+          `INSERT INTO messages (id, channel_id, author_id, author_name, body, session_id, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
+        ).run(newId(), sess.channel_id, part?.user_id ?? null, client.name, text, client.sessionId, at);
+      }
       break;
     }
     case "upload":
