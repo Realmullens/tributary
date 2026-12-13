@@ -6,7 +6,10 @@ import { newToken } from "../lib/ids.js";
 import { sessionForMember, studioForMember, studioRole } from "../lib/access.js";
 
 const nameSchema = z.object({ name: z.string().min(1).max(120) });
-const sessionSchema = z.object({ title: z.string().min(1).max(200) });
+const sessionSchema = z.object({
+  title: z.string().min(1).max(200),
+  channel_id: z.string().min(1).max(64).optional(),
+});
 const memberSchema = z.object({
   email: z.string().email(),
   role: z.enum(["owner", "editor"]).default("editor"),
@@ -88,6 +91,17 @@ export function registerStudioRoutes(app: FastifyInstance): void {
     const parsed = sessionSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: "Session title is required" });
 
+    // Optional channel binding: a session started "in" a channel keeps its
+    // chat history there (see the chat write-through in lib/rooms.ts).
+    let channelId: string | null = null;
+    if (parsed.data.channel_id) {
+      const ch = db
+        .prepare("SELECT id FROM channels WHERE id = ? AND studio_id = ?")
+        .get(parsed.data.channel_id, studioId) as { id: string } | undefined;
+      if (!ch) return reply.code(400).send({ error: "Channel not found in this studio" });
+      channelId = ch.id;
+    }
+
     const session: SessionRow = {
       id: newId(),
       studio_id: studioId,
@@ -96,11 +110,20 @@ export function registerStudioRoutes(app: FastifyInstance): void {
       invite_token: newToken(),
       created_at: Date.now(),
       ended_at: null,
+      channel_id: channelId,
     };
     db.prepare(
-      `INSERT INTO sessions (id, studio_id, title, status, invite_token, created_at)
-       VALUES (?, ?, ?, ?, ?, ?)`
-    ).run(session.id, session.studio_id, session.title, session.status, session.invite_token, session.created_at);
+      `INSERT INTO sessions (id, studio_id, title, status, invite_token, channel_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      session.id,
+      session.studio_id,
+      session.title,
+      session.status,
+      session.invite_token,
+      session.channel_id,
+      session.created_at
+    );
     return { session };
   });
 
